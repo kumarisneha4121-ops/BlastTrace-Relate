@@ -8,4 +8,4 @@ class DeepFeedbackPayload(BaseModel):
     microservice_impact_correct:bool
     test_cases_were_accurate:bool
     core_code_fix:str=Field(min_length=1)
-    engineer_notes:str=Field(min_lenght=1)
+    engineer_notes:str=Field(min_length=1)

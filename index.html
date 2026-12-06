@@ -165,6 +165,7 @@
   <div class="nav-center">
     <a class="active" href="index.html">Overview</a>
     <a href="#software-factory" id="openSoftwareFactory">Software Factory</a>
+    <a href="#knowledge-graph" id="openKnowledgeGraph">Knowledge Graph</a>
     <a href="#incident" id="openInvestigate">Investigate</a>
     <a href="#analytics" id="openAnalytics">Analytics</a>
   </div>
@@ -917,6 +918,9 @@ html,body{font-family:"Segoe UI Variable Text","Aptos","Segoe UI",Inter,ui-sans-
 .step-title{font-size:13px}.step-copy{font-size:11.2px;line-height:1.55}.step-time{font-size:10.5px}.api-state{font-size:13px;line-height:1.62}.file-path{font-size:11.5px}
 .credits-kicker{font-size:9.5px}.credits-title{font-size:14.5px}.credits-copy{font-size:12px;line-height:1.6}
 &lt;/style&gt;
+
+&lt;script src="https://cdn.jsdelivr.net/npm/cytoscape@3.33.1/dist/cytoscape.min.js"&gt;&lt;/script&gt;
+&lt;script src="graph_visualizer.js?v=incident-scope-20261205"&gt;&lt;/script&gt;
 &lt;/head&gt;
 &lt;body&gt;
 &lt;div class="bg"&gt;
@@ -992,6 +996,7 @@ html,body{font-family:"Segoe UI Variable Text","Aptos","Segoe UI",Inter,ui-sans-
       &lt;/div&gt;
       &lt;div class="inv-meta-strip" id="investigationMeta"&gt;&lt;span&gt;Backend details will appear here.&lt;/span&gt;&lt;/div&gt;
 
+      &lt;section id="btg-ticket"&gt;&lt;/section&gt;
       &lt;div class="lineage" id="lineage"&gt;
         &lt;div class="api-state lineage-empty"&gt;Select an investigation to load change lineage.&lt;/div&gt;
       &lt;/div&gt;
@@ -1194,6 +1199,7 @@ function clearDetail(message) {
 }
 
 function renderBackendDetail(detail) {
+  window.BlastTraceGraph?.mount(document.getElementById("btg-ticket"),"ticket",detail.ticket_id,detail);
   $("investigationId").textContent = textOrDash(detail.ticket_id);
   $("investigationTitle").textContent = textOrDash(detail.title);
   const commitCount = Array.isArray(detail.commits) ? detail.commits.length : 0;
@@ -1493,6 +1499,7 @@ $("viewAllJira").addEventListener("click", () =&gt; {
   renderTicketPage();
 });
 
+window.BlastTraceGraph?.mount(document.getElementById("btg-ticket"),"ticket");
 loadSoftwareFactory();
 state.refreshTimer = setInterval(() =&gt; loadSoftwareFactory(true), 4000);
 
@@ -1793,7 +1800,17 @@ html,body{font-family:"Segoe UI Variable Text","Aptos","Segoe UI",Inter,ui-sans-
 .backend-service-chip{font-size:11.5px}.map-link{font-size:11px}.trace-title{font-size:14.5px}.trace-title:after{font-size:10.5px;line-height:1.4}.trace-node-head{font-size:12px}.trace-node-id{font-size:11px}.trace-node-copy{font-size:10.8px;line-height:1.5}
 .actions-title{font-size:14.5px}.refresh{font-size:11px}.pause,.report,.quick-nav a{font-size:11px}.api-state{font-size:13px;line-height:1.62}
 .credits-kicker{font-size:9.5px}.credits-title{font-size:14.5px}.credits-copy{font-size:12px;line-height:1.6}
+
+.btg-replay button{font:inherit;font-size:12px;color:var(--navy,#0a2455);background:#fff;border:1px solid var(--line,#d5e1f3);border-radius:7px;padding:8px 10px;cursor:pointer;max-width:100%}
+.btg-replay button:hover{background:var(--soft,#edf3ff)}
+.btg-replay button:disabled{opacity:.45;cursor:not-allowed}
+.btg-replay{margin:0 0 12px;padding:12px 14px;border:1px solid var(--line,#dce5f3);border-radius:12px;background:var(--card,#fff);color:var(--navy,#0a2455)}
+.btg-replay-controls{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.btg-replay button{color:var(--blue,#1761f6);font-weight:600}
+.btg-replay p{font-size:12px;color:var(--muted,#6a7895);margin:4px 0}
+.btg-replay-status{min-height:18px;font-size:12px;color:var(--blue,#1761f6);overflow-wrap:anywhere}
 &lt;/style&gt;
+
 &lt;/head&gt;
 &lt;body&gt;
 &lt;div class="bg"&gt;&lt;/div&gt;
@@ -1836,6 +1853,16 @@ html,body{font-family:"Segoe UI Variable Text","Aptos","Segoe UI",Inter,ui-sans-
     &lt;/select&gt;
   &lt;/section&gt;
 
+  &lt;section class="btg-replay" aria-label="Replay incident inputs"&gt;
+    &lt;strong&gt;Investigate an incident&lt;/strong&gt;
+    &lt;p&gt;Replay existing APM inputs through the live Relate → ChromaDB → RCA pipeline. No monitoring subscription required.&lt;/p&gt;
+    &lt;div class="btg-replay-controls"&gt;
+      &lt;button type="button" data-demo-incident="product_explorer"&gt;Product Explorer&lt;/button&gt;
+      &lt;button type="button" data-demo-incident="incident_1" title="Product Explorer slowdown, 5200 ms fixture"&gt;Investigate Incident 1&lt;/button&gt;
+      &lt;button type="button" data-demo-incident="incident_2" title="Category filter failure fixture"&gt;Investigate Incident 2&lt;/button&gt;
+    &lt;/div&gt;
+    &lt;div class="btg-replay-status" id="btgReplayStatus" role="status" aria-live="polite"&gt;&lt;/div&gt;
+  &lt;/section&gt;
   &lt;section class="dashboard"&gt;
     &lt;article class="card incident-card" id="incidentCard"&gt;
       &lt;div class="api-state"&gt;Loading active incident…&lt;/div&gt;
@@ -1918,6 +1945,14 @@ let activeIncidentId = null;
 let refreshTimer = null;
 let incidentList = [];
 let manualIncidentSelection = false;
+let replaySubmitting = false;
+let replayGeneration = 0;
+let incidentLoadGeneration = 0;
+
+function isIncidentVisible() {
+  try { return !window.frameElement || parent.getComputedStyle(window.frameElement).display !== "none"; }
+  catch (_) { return true; }
+}
 
 const $ = id =&gt; document.getElementById(id);
 const esc = (value="") =&gt; String(value).replace(/[&amp;&lt;&gt;"']/g,c=&gt;({
@@ -1976,7 +2011,7 @@ function populateIncidentSelect(items) {
   const previous = String(activeIncidentId ?? "");
   select.innerHTML = items.map(item =&gt; {
     const id = item.alert_id;
-    const text = [id, item.message].filter(has).join(" — ");
+    const text = [item.input_provenance === "replayed_apm_fixture" ? "Replay" : "", item.demo_scenario || id, item.message].filter(has).join(" — ");
     return `&lt;option value="${esc(id)}"&gt;${esc(text || id)}&lt;/option&gt;`;
   }).join("");
 
@@ -1991,8 +2026,8 @@ function buildView(record) {
   const triage = record.triage || null;
   const candidates = triage &amp;&amp; Array.isArray(triage.candidates) ? triage.candidates : [];
   const lineages = Array.isArray(record.lineages) ? record.lineages : [];
-  const primaryLineage = lineages[0] || null;
   const primaryCandidate = candidates[0] || null;
+  const primaryLineage = primaryCandidate ? lineages.find(l=&gt;String(l.commit_id)===String(primaryCandidate.commit_id)) || null : null;
   const services = Array.isArray(record.services) ? record.services : [];
   const sources = Array.isArray(record.sources) ? record.sources : (has(record.source) ? [record.source] : []);
 
@@ -2009,18 +2044,11 @@ function buildView(record) {
 
     (Array.isArray(record.service_nodes) ? record.service_nodes : []).forEach(node =&gt; traceNodes.push(node));
 
-    candidates.slice(0,3).forEach(candidate =&gt; {
-      if (!has(candidate.commit_id)) return;
-      traceNodes.push({
-        type:"commit",
-        id:candidate.commit_id,
-        title:candidate.reason || candidate.ai_insight || "RCA candidate",
-        diff_summary:candidate.ai_insight || candidate.reason || ""
-      });
-    });
+    // Without an actual path, display only the alert and its recorded service links.
   }
 
   const evidence = [];
+  if (record.input_provenance === "replayed_apm_fixture") evidence.push({label:"Input provenance", value:`Replayed APM fixture: ${record.demo_fixture || record.demo_scenario}`});
 
   if (record.datadog_received_at) {
     evidence.push({label:"Datadog received", value:record.datadog_received_at});
@@ -2050,6 +2078,8 @@ function buildView(record) {
 
   if (has(record.last_observed_at)) evidence.push({label:"Last observed", value:record.last_observed_at});
   if (triage &amp;&amp; has(triage.status)) evidence.push({label:"Triage status", value:triage.status});
+  if(triage?.rca_message) evidence.push({label:"RCA outcome",value:triage.rca_message});
+  if(triage?.selection) evidence.push({label:"Graph eligibility",value:`${triage.selection.eligible} of ${triage.selection.total_commits} commits; ${triage.selection.excluded?.length||0} excluded`});
 
   if (primaryCandidate) {
     if (has(primaryCandidate.commit_id)) evidence.push({label:"Root-cause commit", value:primaryCandidate.commit_id});
@@ -2084,7 +2114,7 @@ function buildView(record) {
     id: record.alert_id,
     title: record.message,
     status: triage?.status || record.status,
-    sourceLabels: sources,
+    sourceLabels: record.input_provenance === "replayed_apm_fixture" ? ["APM replay input", ...sources] : sources,
     severity: record.severity,
     service: triage?.service || record.service || services[0],
     services,
@@ -2093,6 +2123,8 @@ function buildView(record) {
     candidates,
     confidence,
     hasTriage: Boolean(triage),
+    rcaMessage: triage?.rca_message || record.investigation?.message,
+    investigation: record.investigation,
     complete: triage?.status === "validated",
     datadogReceivedAt: record.datadog_received_at,
     appdynamicsReceivedAt: record.appdynamics_received_at,
@@ -2102,8 +2134,11 @@ function buildView(record) {
 }
 
 async function refreshIncidentFeed(silent=false) {
+  if (replaySubmitting || !isIncidentVisible()) return;
+  const generation = replayGeneration;
   try {
     const data = await apiGet("/api/incidents");
+    if (replaySubmitting || generation !== replayGeneration) return;
     incidentList = Array.isArray(data) ? data : [];
 
     if (!incidentList.length) {
@@ -2113,6 +2148,10 @@ async function refreshIncidentFeed(silent=false) {
       return;
     }
 
+    const preferred=(()=&gt;{try{return localStorage.getItem("blasttrace.activeAlertId");}catch(_){return null;}})();
+    if(preferred&amp;&amp;String(preferred)!==String(activeIncidentId)&amp;&amp;incidentList.some(x=&gt;String(x.alert_id)===String(preferred))){
+      activeIncidentId=preferred;manualIncidentSelection=true;
+    }
     const activeStillExists = activeIncidentId &amp;&amp;
       incidentList.some(x =&gt; String(x.alert_id) === String(activeIncidentId));
 
@@ -2134,10 +2173,13 @@ async function refreshIncidentFeed(silent=false) {
 
 async function loadIncident(id, silent=false) {
   if (!has(id)) return;
+  const generation = replayGeneration;
+  const loadGeneration=++incidentLoadGeneration;
   try {
     const record = await apiGet(`/api/incidents/${encodeURIComponent(id)}`);
+    if (generation !== replayGeneration || replaySubmitting || loadGeneration!==incidentLoadGeneration || !isIncidentVisible()) return;
     activeIncidentId = record.alert_id;
-    try { localStorage.setItem("blasttrace.activeAlertId", String(activeIncidentId)); } catch (_) {}
+    try { if(isIncidentVisible())localStorage.setItem("blasttrace.activeAlertId", String(activeIncidentId)); } catch (_) {}
     const data = buildView(record);
     renderIncident(data);
 
@@ -2179,7 +2221,7 @@ function renderIncidentCard(d) {
     &lt;/div&gt;
     &lt;div class="incident-meta"&gt;
       &lt;span&gt;Incident ID &amp;nbsp; &lt;b&gt;${esc(d.id)}&lt;/b&gt;&lt;/span&gt;
-      &lt;span&gt;RCA &amp;nbsp; &lt;b&gt;${esc(d.hasTriage ? (d.status || "—") : "Pending")}&lt;/b&gt;&lt;/span&gt;
+      &lt;span&gt;RCA &amp;nbsp; &lt;b&gt;${esc(d.hasTriage ? (d.status || "—") : (d.investigation?.status || "Not investigated"))}&lt;/b&gt;&lt;/span&gt;
     &lt;/div&gt;`;
 }
 
@@ -2325,7 +2367,9 @@ function renderCompletion(d) {
   }
 
   if (!d.hasTriage) {
-    $("completionBar").innerHTML = `&lt;span&gt;Alert is stored in the backend graph&lt;/span&gt;&lt;span class="duration"&gt;RCA pending&lt;/span&gt;`;
+    $("completionBar").innerHTML = `&lt;span&gt;${esc(d.rcaMessage || "Alert stored. Open Analytics to run RCA using this incident’s evidence.")}&lt;/span&gt;&lt;span class="duration"&gt;${esc(d.investigation?.status || "Not investigated")}&lt;/span&gt;`;
+  } else if (!d.candidates.length) {
+    $("completionBar").innerHTML = `&lt;span&gt;${esc(d.rcaMessage || d.status || "No supported RCA candidate")}&lt;/span&gt;`;
   } else if (d.complete) {
     $("completionBar").innerHTML = `&lt;span&gt;&lt;b&gt;✓ &amp;nbsp; ${esc(d.status || "Validated")}&lt;/b&gt;&lt;/span&gt;`;
   } else {
@@ -2364,6 +2408,46 @@ document.querySelector(".pause").addEventListener("click", event =&gt; {
   }
 });
 
+const demoButtons = [...document.querySelectorAll("[data-demo-incident]")];
+for (const button of demoButtons) button.addEventListener("click", async () =&gt; {
+  if (replaySubmitting) return;
+  const previousIncident = activeIncidentId;
+  const previousManual = manualIncidentSelection;
+  const scenario = button.dataset.demoIncident;
+  const replayStatus = $("btgReplayStatus");
+  replaySubmitting = true;
+  replayGeneration++;
+  demoButtons.forEach(b =&gt; b.disabled = true);
+  $("incidentSelect").disabled = true;
+  let accepted = false;
+  try {
+    const runId = crypto.randomUUID();
+    const alertId = `demo-${scenario}-${runId.replace(/-/g, "")}`;
+    activeIncidentId = alertId;
+    manualIncidentSelection = true;
+    replayStatus.textContent = "Sending replayed alert input…";
+    const res = await fetch(`${API_BASE}/api/demo/incidents/${encodeURIComponent(scenario)}`, {
+      method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({run_id:runId})
+    });
+    const body = await res.json();
+    if (!res.ok) throw new Error(body.detail || `Request failed (${res.status})`);
+    accepted = true;
+    activeIncidentId = body.alert_id;
+    try {localStorage.setItem("blasttrace.activeAlertId",String(activeIncidentId));}catch(_){}
+    replayStatus.textContent = `Replayed input accepted: ${button.textContent}. Follow the investigation timeline and RCA results below.`;
+    replaySubmitting = false;
+    await refreshIncidentFeed();
+    // Keep refreshing even if the previous dashboard refresh had been paused.
+    if (!refreshTimer) { refreshTimer = setInterval(()=&gt;refreshIncidentFeed(true),3000); document.querySelector(".pause").textContent="Ⅱ  Pause"; }
+  } catch (err) {
+    replayStatus.textContent = "Replay error: " + err.message;
+    if (!accepted) { activeIncidentId = previousIncident; manualIncidentSelection = previousManual; }
+  } finally {
+    replaySubmitting = false;
+    demoButtons.forEach(b =&gt; b.disabled = false);
+    $("incidentSelect").disabled = false;
+  }
+});
 refreshIncidentFeed();
 refreshTimer = setInterval(()=&gt;refreshIncidentFeed(true),3000);
 &lt;/script&gt;
@@ -3053,6 +3137,7 @@ html,body{font-family:"Segoe UI Variable Text","Aptos","Segoe UI",Inter,ui-sans-
 .primary{min-height:310px}.rank,.why{min-height:310px}.secondary{min-height:215px}.code{min-height:360px}.chain,.recovery{min-height:230px}.impact{min-height:175px}
 .credits-kicker{font-size:9.5px}.credits-title{font-size:14.5px}.credits-copy{font-size:12px;line-height:1.6}
 &lt;/style&gt;
+
 &lt;/head&gt;
 &lt;body&gt;
 &lt;div class="bg"&gt;&lt;div class="bg-city"&gt;&lt;/div&gt;&lt;div class="bg-ground"&gt;&lt;/div&gt;&lt;/div&gt;
@@ -3089,9 +3174,18 @@ html,body{font-family:"Segoe UI Variable Text","Aptos","Segoe UI",Inter,ui-sans-
     &lt;div&gt;
       &lt;h1&gt;Root Cause &lt;em&gt;Analysis&lt;/em&gt;&lt;/h1&gt;
       &lt;p class="lead"&gt;BlastTrace explains exactly what changed, why it broke, and what to do next.&lt;/p&gt;
+      &lt;div class="form-row" style="max-width:760px"&gt;
+        &lt;label for="analyticsIncidentSelect"&gt;Incident&lt;/label&gt;
+        &lt;select id="analyticsIncidentSelect" aria-label="Select incident for root cause analysis" style="width:100%;min-height:42px;padding:10px 12px;border:1px solid var(--line,#dce5f3);border-radius:10px;background:#fff;color:inherit;font:inherit"&gt;&lt;option value=""&gt;Loading incidents…&lt;/option&gt;&lt;/select&gt;
+      &lt;/div&gt;
+      &lt;div class="feedback-actions"&gt;
+        &lt;button class="feedback-btn secondary" id="refreshAnalytics" type="button"&gt;Refresh&lt;/button&gt;
+        &lt;button class="feedback-btn" id="retryInvestigation" type="button" hidden&gt;Run RCA&lt;/button&gt;
+        &lt;span class="feedback-status" id="analyticsStatus" role="status" aria-live="polite"&gt;&lt;/span&gt;
+      &lt;/div&gt;
     &lt;/div&gt;
     &lt;section class="conf-card"&gt;
-      &lt;div class="conf-label"&gt;Overall Confidence&lt;/div&gt;
+      &lt;div class="conf-label"&gt;RCA ranking score&lt;/div&gt;
       &lt;div class="conf-value" id="overallConfidence"&gt;—&lt;/div&gt;
       &lt;div class="conf-copy" id="confidenceCopy"&gt;Waiting for RCA result…&lt;/div&gt;
       &lt;div class="conf-bar"&gt;&lt;div class="conf-fill" id="confidenceFill"&gt;&lt;/div&gt;&lt;/div&gt;
@@ -3209,8 +3303,12 @@ const esc = (value="") =&gt; String(value).replace(/[&amp;&lt;&gt;"']/g,c=&gt;({
 const val = (...values) =&gt; values.find(v=&gt;v!==undefined &amp;&amp; v!==null &amp;&amp; v!=="");
 
 async function apiGet(path) {
-  const res = await fetch(`${API_BASE}${path}`, {headers:{"Accept":"application/json"}});
-  if(!res.ok) throw new Error(`Backend request failed (${res.status})`);
+  const res = await fetch(`${API_BASE}${path}`, {headers:{"Accept":"application/json"},cache:"no-store"});
+  if(!res.ok) {
+    let message=`Backend request failed (${res.status})`;
+    try { const body=await res.json(); message=body.detail||body.message||message; } catch(_) {}
+    const error=new Error(message); error.status=res.status; throw error;
+  }
   return res.json();
 }
 
@@ -3234,6 +3332,62 @@ async function apiPost(path, body) {
 let currentTriageRecord = null;
 let currentIncidentDetail = null;
 let currentSoftwareFactoryDetail = null;
+let analyticsIncidentId = null;
+let analyticsSelectionVersion = 0;
+let analyticsRenderedId = null;
+let analyticsRetrying = false;
+let analyticsFollowup = false;
+
+function isAnalyticsVisible() {
+  try { return !window.frameElement || parent.getComputedStyle(window.frameElement).display !== "none"; }
+  catch (_) { return true; }
+}
+function preferredIncident() {
+  try { return localStorage.getItem("blasttrace.activeAlertId"); } catch (_) { return null; }
+}
+function rememberIncident(id) {
+  try { if(id) localStorage.setItem("blasttrace.activeAlertId",String(id)); } catch (_) {}
+}
+function sameAlert(record,id) {
+  return record &amp;&amp; record.alert_id != null &amp;&amp; String(record.alert_id)===String(id);
+}
+function hasRankedResult(record) {
+  return record &amp;&amp; Array.isArray(record.candidates) &amp;&amp; record.candidates.length&gt;0;
+}
+function newerRecord(first,second,id) {
+  const records=[first,second].filter(r=&gt;sameAlert(r,id));
+  // A saved successful result stays visible during an attempted rerun.
+  return records.find(r=&gt;r.status==="validated") || records.filter(hasRankedResult).sort((a,b)=&gt;String(b.investigated_at||"").localeCompare(String(a.investigated_at||"")))[0] || records[0] || null;
+}
+function detailFromRecord(record) {
+  return {alert_id:record.alert_id,service:record.service,message:record.error_msg||record.message||"",triage:record,lineages:[],services:record.service?[record.service]:[],sources:[]};
+}
+function investigationState(detail,record) {
+  if(detail?.investigation) return detail.investigation;
+  if(record) return {status:record.status||"completed",message:record.rca_message||"",can_retry:record.status!=="validated"};
+  return {status:"not_started",message:"No saved RCA result exists for this incident. Run RCA to investigate its stored evidence.",can_retry:true};
+}
+function updateAnalyticsStatus(detail,record,note="") {
+  const state=investigationState(detail,record);
+  const active=["queued","running"].includes(state.status);
+  const statusText=state.message || ({queued:"Investigation queued.",running:"Investigation in progress.",not_started:"No saved RCA result exists for this incident.",interrupted:"The previous investigation was interrupted. Retry using the stored alert."}[state.status]) || record?.rca_message || `RCA: ${record?.status||state.status||"unavailable"}`;
+  $("analyticsStatus").textContent=[statusText,note].filter(Boolean).join(" ");
+  const button=$("retryInvestigation");
+  button.hidden=!detail?.alert_id || record?.status==="validated" || detail.graph_unavailable===true;
+  button.disabled=analyticsRetrying||active||state.can_retry===false;
+  button.textContent=active?"Investigating…":record||["error","interrupted","inconclusive"].includes(state.status)?"Retry investigation":"Run RCA";
+}
+function populateAnalyticsIncidents(items,selectedId) {
+  const select=$("analyticsIncidentSelect");
+  select.innerHTML=items.length?items.map(item=&gt;{
+    const saved=item.triage;
+    const state=item.investigation?.status||saved?.status||item.triage_status||"not investigated";
+    const description=item.demo_scenario||item.message||saved?.service||"Incident";
+    return `&lt;option value="${esc(item.alert_id)}"&gt;${esc(description)} — ${esc(item.alert_id)} · ${esc(state)}&lt;/option&gt;`;
+  }).join(""):'&lt;option value=""&gt;No stored incidents&lt;/option&gt;';
+  select.value=String(selectedId||"");
+  select.disabled=!items.length;
+}
 
 function scorePercent(value) {
   if (value === undefined || value === null || value === "") return null;
@@ -3286,7 +3440,7 @@ function triageToRca(record, incidentDetail=null, sfDetail=null) {
     if (!candidate) return null;
     return {
       title:candidate.commit_id || "Candidate",
-      summary:candidate.diff_summary || candidate.ai_insight || "",
+      summary:candidate.reason || candidate.diff_summary || candidate.ai_insight || "",
       commit:candidate.commit_id,
       confidence:candidateConfidence(candidate),
       ticket_id:candidate.ticket_id,
@@ -3303,6 +3457,8 @@ function triageToRca(record, incidentDetail=null, sfDetail=null) {
   };
 
   const reasons = [];
+  if(record.selection){reasons.push({title:"Graph candidate filter",description:`${record.selection.total_commits} stored commits → ${record.selection.eligible} eligible → ${record.selection.shortlisted} shortlisted. ${record.selection.excluded?.length||0} excluded by deployment evidence.`});}
+  if(record.rca_message&amp;&amp;!primary)reasons.push({title:"Investigation outcome",description:record.rca_message});
   if(primary) {
     if(primary.reason || primary.ai_insight) reasons.push({title:"RCA engine reason",description:String(primary.reason || primary.ai_insight)});
 
@@ -3323,7 +3479,8 @@ function triageToRca(record, incidentDetail=null, sfDetail=null) {
     }
     if(primary.feedback_score !== undefined) {
       const pct=scorePercent(primary.feedback_score);
-      reasons.push({title:"Historical feedback",description:pct===null?String(primary.feedback_score):`Feedback score: ${pct}%`});
+      const learned=(primary.feedback_confirmed||0)+(primary.feedback_rejected||0);
+      reasons.push({title:"Historical feedback",description:learned?`Matching prior incidents: ${primary.feedback_confirmed||0} confirmed, ${primary.feedback_rejected||0} rejected. Score ${scorePercent(primary.feedback_baseline)}% → ${pct}%.`:`Feedback score: ${pct}%`});
     }
     if(primary.ticket_id &amp;&amp; primary.ticket_id!=="UNKNOWN") {
       reasons.push({title:"Jira linkage",description:`Connected to Jira ticket ${primary.ticket_id}`});
@@ -3335,7 +3492,7 @@ function triageToRca(record, incidentDetail=null, sfDetail=null) {
     : [];
 
   const lineage = primary
-    ? lineages.find(item=&gt;String(item.commit_id)===String(primary.commit_id)) || lineages[0]
+    ? lineages.find(item=&gt;String(item.commit_id)===String(primary.commit_id)) || null
     : null;
 
   const chain = lineage &amp;&amp; Array.isArray(lineage.nodes)
@@ -3346,7 +3503,7 @@ function triageToRca(record, incidentDetail=null, sfDetail=null) {
     alert_id:record.alert_id,
     raw_candidates:candidates,
     overall_confidence:primary ? candidateConfidence(primary) : null,
-    confidence_summary:primary ? "Highest-ranked candidate in the current triage record" : "No RCA candidate returned",
+    confidence_summary:record.rca_message || (primary ? "Relative ranking score, not a probability of root cause" : "No RCA candidate returned"),
     primary_root_cause:candidatePayload(primary),
     secondary_candidate:candidatePayload(secondary),
     ranked_candidates:candidates.map(c=&gt;({
@@ -3376,6 +3533,10 @@ function triageToRca(record, incidentDetail=null, sfDetail=null) {
         ...(incidentDetail?.severity ? [{label:"Severity",value:incidentDetail.severity}] : []),
         ...(Array.isArray(incidentDetail?.sources) &amp;&amp; incidentDetail.sources.length ? [{label:"Observability",value:incidentDetail.sources.join(" + ")}] : []),
         ...(incidentDetail?.last_observed_at ? [{label:"Last observed",value:new Date(incidentDetail.last_observed_at).toLocaleString()}] : []),
+        ...(incidentDetail?.appdynamics?.business_transaction ? [{label:"Transaction",value:incidentDetail.appdynamics.business_transaction}] : []),
+        ...(incidentDetail?.appdynamics?.exact_slow_function ? [{label:"Observed function",value:incidentDetail.appdynamics.exact_slow_function}] : []),
+        ...(incidentDetail?.appdynamics?.response_time_ms != null ? [{label:"Response time",value:`${incidentDetail.appdynamics.response_time_ms} ms`}] : []),
+        ...(incidentDetail?.appdynamics?.baseline_time_ms != null ? [{label:"Baseline",value:`${incidentDetail.appdynamics.baseline_time_ms} ms`}] : []),
         ...(primary?.ticket_id &amp;&amp; primary.ticket_id!=="UNKNOWN" ? [{label:"Jira",value:primary.ticket_id}] : []),
         ...(primary?.pr_id ? [{label:"PR",value:primary.pr_id}] : []),
         ...(primary &amp;&amp; primary.final_score !== undefined ? [{label:"Final score",value:`${scorePercent(primary.final_score)}%`}] : []),
@@ -3388,54 +3549,121 @@ function triageToRca(record, incidentDetail=null, sfDetail=null) {
   };
 }
 
-async function boot() {
+let analyticsBusy=false;
+async function boot(force=false) {
+  if(!force&amp;&amp;!isAnalyticsVisible())return;
+  if(analyticsBusy){analyticsFollowup=true;return;}
+  analyticsBusy=true;
+  const generation=analyticsSelectionVersion;
+  let selectedId=null;
   try {
-    const list = await apiGet("/triage");
-    const records = Array.isArray(list) ? list : [];
-
-    if(!records.length) {
-      currentTriageRecord=null;
-      showError("No triage records returned by the backend.");
-      renderFeedbackControls(null);
-      return;
+    const [incidentResult,triageResult]=await Promise.allSettled([apiGet("/api/incidents"),apiGet("/triage")]);
+    if(incidentResult.status==="rejected"&amp;&amp;triageResult.status==="rejected")throw incidentResult.reason;
+    const incidents=incidentResult.status==="fulfilled"&amp;&amp;Array.isArray(incidentResult.value)?incidentResult.value:[];
+    const triages=triageResult.status==="fulfilled"&amp;&amp;Array.isArray(triageResult.value)?triageResult.value:[];
+    const byId=new Map(incidents.filter(x=&gt;x.alert_id!=null).map(x=&gt;[String(x.alert_id),{...x}]));
+    for(const record of triages){
+      if(record.alert_id==null)continue;
+      const id=String(record.alert_id),item=byId.get(id)||detailFromRecord(record);
+      item.triage=newerRecord(record,item.triage,id);
+      byId.set(id,item);
     }
-
-    const preferred=(()=&gt;{
-      try{return localStorage.getItem("blasttrace.activeAlertId")}
-      catch(_){return null}
-    })();
-
-    const selectedSummary =
-      (preferred &amp;&amp; records.find(x=&gt;String(x.alert_id)===String(preferred))) ||
-      records[records.length - 1];
-
-    let record=selectedSummary;
-    try {
-      record=await apiGet(`/triage/${encodeURIComponent(selectedSummary.alert_id)}`);
-    } catch(_) {}
-
-    currentTriageRecord=record;
-
-    let incidentDetail=null;
-    try {
-      incidentDetail=await apiGet(`/api/incidents/${encodeURIComponent(record.alert_id)}`);
-    } catch(_) {}
-    currentIncidentDetail=incidentDetail;
-
-    const primary=Array.isArray(record.candidates)?record.candidates[0]:null;
+    const list=[...byId.values()];
+    const preferred=preferredIncident();
+    const selected=byId.get(String(preferred))||byId.get(String(analyticsIncidentId))||
+      list.filter(x=&gt;hasRankedResult(x.triage)).sort((a,b)=&gt;String(b.triage.investigated_at||b.last_observed_at||"").localeCompare(String(a.triage.investigated_at||a.last_observed_at||"")))[0]||list[0];
+    if(generation!==analyticsSelectionVersion||!isAnalyticsVisible())return;
+    if(!selected){
+      analyticsIncidentId=null;currentTriageRecord=null;currentIncidentDetail=null;currentSoftwareFactoryDetail=null;analyticsRenderedId=null;
+      populateAnalyticsIncidents([],null);
+      renderNoIncident("No stored incidents are available yet. Choose an alert on Investigate to begin.");
+      updateAnalyticsStatus(null,null);$("analyticsStatus").textContent="No stored incidents.";
+      renderFeedbackControls(null);return;
+    }
+    selectedId=String(selected.alert_id);
+    if(analyticsRenderedId &amp;&amp; analyticsRenderedId!==selectedId){
+      currentTriageRecord=null;currentIncidentDetail=null;currentSoftwareFactoryDetail=null;analyticsRenderedId=null;
+      renderNoIncident("Loading the selected incident…");renderFeedbackControls(null);
+    }
+    analyticsIncidentId=selectedId;rememberIncident(selectedId);populateAnalyticsIncidents(list,selectedId);
+    let incidentDetail,detailWarning="";
+    try { incidentDetail=await apiGet(`/api/incidents/${encodeURIComponent(selectedId)}`); }
+    catch(err){
+      if(!selected.triage)throw err;
+      incidentDetail={...detailFromRecord(selected.triage),...selected,graph_unavailable:true};
+      detailWarning="Showing the saved RCA; live incident details could not be loaded.";
+    }
+    if(generation!==analyticsSelectionVersion||String(analyticsIncidentId)!==selectedId||!isAnalyticsVisible())return;
+    let record=newerRecord(incidentDetail.triage,selected.triage,selectedId);
+    // A refresh can race a writer. Keep only the last good result for this exact alert.
+    record=newerRecord(record,currentTriageRecord,selectedId);
+    incidentDetail={...incidentDetail,alert_id:selectedId,triage:record};
     let sfDetail=null;
-
-    if(primary &amp;&amp; primary.ticket_id &amp;&amp; primary.ticket_id!=="UNKNOWN") {
-      try {
-        sfDetail=await apiGet(`/api/software-factory/${encodeURIComponent(primary.ticket_id)}`);
-      } catch(_) {}
+    const primary=record?.candidates?.[0];
+    if(primary?.ticket_id&amp;&amp;primary.ticket_id!=="UNKNOWN"){
+      try{sfDetail=await apiGet(`/api/software-factory/${encodeURIComponent(primary.ticket_id)}`);}catch(_){}
     }
-    currentSoftwareFactoryDetail=sfDetail;
-
-    renderRca(triageToRca(record,incidentDetail,sfDetail));
-    renderFeedbackControls(record);
-  } catch(err) {
+    if(generation!==analyticsSelectionVersion||String(analyticsIncidentId)!==selectedId||!isAnalyticsVisible())return;
+    currentTriageRecord=record;currentIncidentDetail=incidentDetail;currentSoftwareFactoryDetail=sfDetail;
+    if(record)renderRca(triageToRca(record,incidentDetail,sfDetail));
+    else renderIncidentWithoutRca(incidentDetail);
+    analyticsRenderedId=selectedId;
+    renderFeedbackControls(record);updateAnalyticsStatus(incidentDetail,record,detailWarning);
+  } catch(err){
+    if(generation!==analyticsSelectionVersion||!isAnalyticsVisible())return;
+    // Refresh failures must not erase an already rendered RCA for the same selection.
+    if(!analyticsRenderedId||selectedId&amp;&amp;analyticsRenderedId!==selectedId){
+      currentTriageRecord=null;currentIncidentDetail=null;currentSoftwareFactoryDetail=null;
+      renderNoIncident(err.message);renderFeedbackControls(null);
+    }
     showError(err.message);
+  } finally {
+    analyticsBusy=false;
+    if(analyticsFollowup){analyticsFollowup=false;boot(true);}
+  }
+}
+
+function renderNoIncident(message) {
+  renderRca({confidence_summary:message,reasons:[],impact_summary:{metrics:[]}});
+  $("primaryCause").innerHTML=`&lt;div class="api-state"&gt;${esc(message)}&lt;/div&gt;`;
+  $("retryInvestigation").hidden=true;
+}
+
+function renderIncidentWithoutRca(detail) {
+  const state=investigationState(detail,null);
+  const message=state.message||"No saved RCA result exists for this incident. Run RCA to investigate its stored evidence.";
+  const data=triageToRca({alert_id:detail.alert_id,service:detail.service,status:state.status,candidates:[],rca_message:message},detail);
+  data.reasons=[
+    {title:"Investigation status",description:message},
+    ...(detail.message?[{title:"Observed alert",description:detail.message}]:[]),
+    ...(detail.appdynamics?.business_transaction?[{title:"Transaction",description:detail.appdynamics.business_transaction}]:[]),
+    ...(detail.appdynamics?.exact_slow_function?[{title:"Observed function",description:detail.appdynamics.exact_slow_function}]:[])
+  ];
+  data.causal_chain=[displayGraphNode({type:"alert",id:detail.alert_id}),...(detail.service_nodes||[]).map(displayGraphNode)];
+  renderRca(data);
+  $("primaryCause").innerHTML=`&lt;span class="badge"&gt;Incident evidence&lt;/span&gt;&lt;div class="cause-copy"&gt;${esc(detail.message||detail.alert_id)}&lt;/div&gt;&lt;div class="cause-meta"&gt;&lt;span&gt;Incident ${esc(detail.alert_id)}&lt;/span&gt;${detail.service?`&lt;span&gt;Service ${esc(detail.service)}&lt;/span&gt;`:""}&lt;/div&gt;&lt;div class="api-state"&gt;${esc(message)}&lt;/div&gt;`;
+  $("rankedCandidates").innerHTML='&lt;div class="api-state"&gt;No ranked result has been saved for this incident.&lt;/div&gt;';
+  $("codeEvidence").innerHTML='&lt;div class="api-state"&gt;Code-change evidence will appear when this investigation returns candidates.&lt;/div&gt;';
+  $("recoverySteps").innerHTML=`&lt;div class="api-state"&gt;${esc(["queued","running"].includes(state.status)?"The investigation is running. This dashboard refreshes automatically.":"Use Run RCA to investigate this stored alert, or select an incident with a saved result above.")}&lt;/div&gt;`;
+}
+
+async function retrySelectedInvestigation() {
+  if(!analyticsIncidentId||analyticsRetrying)return;
+  const id=String(analyticsIncidentId);
+  let retryError="";
+  analyticsRetrying=true;$("retryInvestigation").disabled=true;
+  $("analyticsStatus").textContent="Starting investigation from the stored alert…";
+  try {
+    const result=await apiPost(`/api/incidents/${encodeURIComponent(id)}/investigate`,{});
+    if(String(analyticsIncidentId)===id){
+      if(currentIncidentDetail)currentIncidentDetail.investigation=result.investigation||{status:result.status,can_retry:false};
+      updateAnalyticsStatus(currentIncidentDetail,currentTriageRecord);
+    }
+    await boot(true);
+  } catch(err){retryError=err.message;$("analyticsStatus").textContent=retryError;}
+  finally {
+    analyticsRetrying=false;
+    if(String(analyticsIncidentId)===id&amp;&amp;currentIncidentDetail)updateAnalyticsStatus(currentIncidentDetail,currentTriageRecord,retryError);
   }
 }
 
@@ -3471,14 +3699,14 @@ function causeCard(cause, primary=true) {
     &lt;div class="primary-top"&gt;
       &lt;div class="star"&gt;${primary?"★":"✧"}&lt;/div&gt;
       &lt;div style="min-width:0;flex:1"&gt;
-        &lt;span class="badge ${primary?"":"secondary-badge"}"&gt;${primary?"Primary Root Cause":"Secondary Candidate"}&lt;/span&gt;
+        &lt;span class="badge ${primary?"":"secondary-badge"}"&gt;${primary?"Primary Root Cause Hypothesis":"Secondary Candidate"}&lt;/span&gt;
         &lt;div class="cause-copy"&gt;${esc(val(cause.summary,cause.title,"Candidate"))}&lt;/div&gt;
         &lt;div class="cause-meta"&gt;
           ${val(cause.commit)?`&lt;span&gt;◇ &amp;nbsp; Commit ${esc(cause.commit)}&lt;/span&gt;`:""}
           ${val(cause.ticket_id)&amp;&amp;cause.ticket_id!=="UNKNOWN"?`&lt;span&gt;▣ &amp;nbsp; Jira ${esc(cause.ticket_id)}&lt;/span&gt;`:""}
           ${val(cause.pr_id)?`&lt;span&gt;◇ &amp;nbsp; PR ${esc(cause.pr_id)}&lt;/span&gt;`:""}
           ${val(cause.service)?`&lt;span&gt;⚙ &amp;nbsp; ${esc(cause.service)}&lt;/span&gt;`:""}
-          ${confidence!==undefined&amp;&amp;confidence!==null?`&lt;span&gt;Confidence &amp;nbsp; &lt;b class="mini-conf"&gt;${esc(confidence)}%&lt;/b&gt;&lt;/span&gt;`:""}
+          ${confidence!==undefined&amp;&amp;confidence!==null?`&lt;span&gt;Ranking score &amp;nbsp; &lt;b class="mini-conf"&gt;${esc(confidence)}%&lt;/b&gt;&lt;/span&gt;`:""}
         &lt;/div&gt;
       &lt;/div&gt;
     &lt;/div&gt;`;
@@ -3573,8 +3801,14 @@ function renderChain(items) {
 }
 
 function renderRecovery(items) {
-  $("recoverySteps").innerHTML =
-    '&lt;div class="api-state"&gt;No recovery-action read endpoint exists in the current backend.&lt;/div&gt;';
+  const message=currentTriageRecord?.status==="validated"
+    ? "Engineer validation is saved. Review the confirmed change and its linked evidence when preparing the fix."
+    : hasRankedResult(currentTriageRecord)
+      ? "Inspect the ranked code changes and recorded paths, then validate the supported cause below."
+      : currentIncidentDetail
+        ? "Review the investigation outcome and recorded evidence. Retry this incident after missing inputs are available."
+        : "Select an incident to review its investigation and next steps.";
+  $("recoverySteps").innerHTML=`&lt;div class="api-state"&gt;${esc(message)}&lt;/div&gt;`;
 }
 
 function renderImpact(impact) {
@@ -3594,33 +3828,23 @@ function renderImpact(impact) {
 }
 
 function showError(message) {
-  const msg=esc(message);
-  $("primaryCause").innerHTML=`&lt;div class="api-state error"&gt;${msg}&lt;/div&gt;`;
-  $("secondaryCause").innerHTML=`&lt;div class="api-state error"&gt;${msg}&lt;/div&gt;`;
-  $("rankedCandidates").innerHTML=`&lt;div class="api-state error"&gt;${msg}&lt;/div&gt;`;
-  $("reasonList").innerHTML=`&lt;div class="api-state error"&gt;${msg}&lt;/div&gt;`;
-  $("codeEvidence").innerHTML=`&lt;div class="api-state error"&gt;${msg}&lt;/div&gt;`;
-  $("causalChain").innerHTML=`&lt;div class="api-state error"&gt;${msg}&lt;/div&gt;`;
-  $("recoverySteps").innerHTML=`&lt;div class="api-state error"&gt;${msg}&lt;/div&gt;`;
-  $("impactSummary").innerHTML=`&lt;div class="api-state error"&gt;${msg}&lt;/div&gt;`;
-  $("confidenceCopy").textContent=message;
+  $("analyticsStatus").textContent=`Refresh failed: ${message}${analyticsRenderedId?" The last loaded result is still displayed.":""}`;
 }
 
 function renderFeedbackControls(record) {
-  const candidates=record &amp;&amp; Array.isArray(record.candidates)?record.candidates:[];
-  const container=$("feedbackCandidates");
-
-  if(!candidates.length) {
-    container.innerHTML='&lt;div class="api-state"&gt;No backend RCA candidates are available to validate.&lt;/div&gt;';
-    return;
-  }
-
-  container.innerHTML=candidates.map((candidate,index)=&gt;`
+  const candidates=record&amp;&amp;Array.isArray(record.candidates)?record.candidates:[];
+  const container=$("feedbackCandidates"), button=$("submitFeedback");
+  const key=JSON.stringify([record?.alert_id,record?.status,candidates.map(c=&gt;c.commit_id),record?.feedback?.correct_commit_id]);
+  if(container.dataset.recordKey===key)return;
+  container.dataset.recordKey=key;
+  if(!candidates.length){container.innerHTML='&lt;div class="api-state"&gt;No backend RCA candidates are available to validate.&lt;/div&gt;';button.disabled=true;return;}
+  if(record?.feedback?.correct_commit_id){container.innerHTML=`&lt;div class="api-state"&gt;Validated by engineer: ${esc(record.feedback.correct_commit_id)}. Future matching investigations will use the stored validation when evidence exists.&lt;/div&gt;`;button.disabled=true;return;}
+  button.disabled=false;
+  container.innerHTML=candidates.map(candidate=&gt;`
     &lt;label class="candidate-option"&gt;
-      &lt;input type="radio" name="correctCommit" value="${esc(candidate.commit_id||"")}" ${index===0?"checked":""}&gt;
+      &lt;input type="radio" name="correctCommit" value="${esc(candidate.commit_id||"")}"&gt;
       &lt;span&gt;${esc(candidate.commit_id||"Candidate")}${candidate.reason?` — ${esc(candidate.reason)}`:""}&lt;/span&gt;
-    &lt;/label&gt;
-  `).join("");
+    &lt;/label&gt;`).join("");
 }
 
 async function submitValidationFeedback() {
@@ -3654,7 +3878,7 @@ async function submitValidationFeedback() {
   try {
     await apiPost(`/triage/${encodeURIComponent(currentTriageRecord.alert_id)}/feedback`,body);
     status.textContent="Validation stored in backend.";
-    await boot();
+    await boot(true);
   } catch(err) {
     status.textContent=err.message;
   }
@@ -3697,11 +3921,26 @@ async function submitDeepFeedback() {
   }
 }
 
+function selectAnalyticsIncident(id) {
+  if(!id)return;
+  if(String(analyticsIncidentId)!==String(id)){
+    analyticsIncidentId=String(id);analyticsSelectionVersion++;
+    currentTriageRecord=null;currentIncidentDetail=null;currentSoftwareFactoryDetail=null;analyticsRenderedId=null;
+    renderNoIncident("Loading the selected incident…");renderFeedbackControls(null);
+  }
+  rememberIncident(analyticsIncidentId);boot(true);
+}
+$("analyticsIncidentSelect").addEventListener("change",event=&gt;selectAnalyticsIncident(event.target.value));
+$("refreshAnalytics").addEventListener("click",()=&gt;boot(true));
+$("retryInvestigation").addEventListener("click",retrySelectedInvestigation);
+window.addEventListener("storage",event=&gt;{
+  if(event.key==="blasttrace.activeAlertId"&amp;&amp;event.newValue&amp;&amp;isAnalyticsVisible())selectAnalyticsIncident(event.newValue);
+});
 $("submitFeedback").addEventListener("click",submitValidationFeedback);
 $("submitDeepFeedback").addEventListener("click",submitDeepFeedback);
 
 boot();
-analyticsRefreshTimer=setInterval(boot,5000);
+analyticsRefreshTimer=setInterval(()=&gt;boot(),5000);
 &lt;/script&gt;
 
 &lt;script&gt;
@@ -3754,9 +3993,13 @@ analyticsRefreshTimer=setInterval(boot,5000);
   ">
 </iframe>
 
+
+<script src="https://cdn.jsdelivr.net/npm/cytoscape@3.33.1/dist/cytoscape.min.js"></script>
+<script src="graph_visualizer.js?v=incident-scope-20261205"></script>
 <script>
 (() => {
   const investigateLink = document.getElementById("openInvestigate");
+  document.getElementById("openKnowledgeGraph").addEventListener("click", event => {event.preventDefault(); window.BlastTraceGraph.open();});
   const investigateFrame = document.getElementById("investigateFrame");
   const investigateSource = document.getElementById("investigateSource");
 
@@ -3808,6 +4051,7 @@ analyticsRefreshTimer=setInterval(boot,5000);
     investigateFrame.style.display = "none";
     analyticsFrame.style.display = "none";
     incidentFrame.style.display = "block";
+    try { incidentFrame.contentWindow.refreshIncidentFeed?.(true); } catch (_) {}
 
     if (updateHistory && window.location.hash !== "#incident") {
       history.pushState({ view: "incident" }, "", "#incident");
@@ -3819,6 +4063,7 @@ analyticsRefreshTimer=setInterval(boot,5000);
     investigateFrame.style.display = "none";
     incidentFrame.style.display = "none";
     analyticsFrame.style.display = "block";
+    try { analyticsFrame.contentWindow.boot?.(true); } catch (_) {}
 
     if (updateHistory && window.location.hash !== "#analytics") {
       history.pushState({ view: "analytics" }, "", "#analytics");

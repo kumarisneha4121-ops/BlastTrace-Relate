@@ -103,7 +103,7 @@ def save_index_cache(repo_name: str, cache: dict) -> None:
     import json
     cache_path.write_text(json.dumps(cache, indent=2), encoding="utf-8")
 
-def index_repository(repo_path: str, repo_name: str) -> None:
+def index_repository(repo_path: str, repo_name: str, graph_manager=None) -> None:
     """
     Orchestration Engine: Loads the ledger, checks hashes, chunks modified files, and updates the cache.
     """
@@ -117,9 +117,11 @@ def index_repository(repo_path: str, repo_name: str) -> None:
     print(f"[+] Found {len(files_to_process)} useful files to evaluate.")
     
     stats = {"unchanged": 0, "updated": 0, "errors": 0}
-    graph_manager = GraphManager(repo_name)
+    owns_graph = graph_manager is None
+    graph_manager = graph_manager or GraphManager(repo_name)
+    graph_manager.trace.emit("index_started", total_files=len(files_to_process), repo=repo_name)
     
-    for rel_path_str in files_to_process:
+    for file_number, rel_path_str in enumerate(files_to_process, 1):
         full_path = repo / rel_path_str
         
         try:
@@ -128,7 +130,13 @@ def index_repository(repo_path: str, repo_name: str) -> None:
             current_hash = calculate_hash(content)
             
             existing_entry = old_cache.get(rel_path_str)
-            if existing_entry and existing_entry.get("hash") == current_hash:
+            service_name = "salesforce-backend" if "classes" in rel_path_str else "salesforce-lwc"
+            file_node_id = graph_manager.make_node_id("file", rel_path_str)
+            # A reset may remove the graph but leave the index cache. Re-index missing nodes.
+            if existing_entry and existing_entry.get("hash") == current_hash and graph_manager.has_node(file_node_id):
+                graph_manager.add_file_node(rel_path_str, file_hash=current_hash, chunk_count=len(existing_entry.get("chunks", [])))
+                service_node_id = graph_manager.add_service_node(service_name)
+                graph_manager.link_nodes(file_node_id, service_node_id, "belongs_to_service")
                 new_cache[rel_path_str] = existing_entry
                 stats["unchanged"] += 1
             else:
@@ -137,10 +145,7 @@ def index_repository(repo_path: str, repo_name: str) -> None:
                 
                 chroma_manager.replace_code_chunks_for_file(repo_name, rel_path_str)
                 
-                service_name = "salesforce-backend" if "classes" in rel_path_str else "salesforce-lwc"
-                file_node_id = f"{repo_name}::file::{rel_path_str}"
-                service_node_id = graph_manager.add_service_node(service_name)
-                graph_manager.link_nodes(file_node_id, service_node_id, "belongs_to_service")
+
 
                 for idx, chunk_text in enumerate(chunks):
                     chunk_id = f"{repo_name}_{current_hash[:8]}_{idx}"
@@ -158,6 +163,10 @@ def index_repository(repo_path: str, repo_name: str) -> None:
                         }
                     )
                 
+                # Only claim an indexed file after all Chroma upserts completed successfully.
+                file_node_id = graph_manager.add_file_node(rel_path_str, file_hash=current_hash, chunk_count=len(chunks))
+                service_node_id = graph_manager.add_service_node(service_name)
+                graph_manager.link_nodes(file_node_id, service_node_id, "belongs_to_service")
                 new_cache[rel_path_str] = {
                     "hash": current_hash,
                     "chunks": chunks
@@ -168,9 +177,12 @@ def index_repository(repo_path: str, repo_name: str) -> None:
         except Exception as e:
             print(f"    -> [ERROR] Failed processing {rel_path_str}: {e}")
             stats["errors"] += 1
+        graph_manager.trace.emit("index_progress", processed=file_number, total_files=len(files_to_process), file_path=rel_path_str, stats=dict(stats))
 
     save_index_cache(repo_name, new_cache)
-    graph_manager.close()
+    graph_manager.trace.emit("index_finished", total_files=len(files_to_process), stats=dict(stats))
+    if owns_graph:
+        graph_manager.close()
     
     print("\n--- Indexing Process Complete ---")
     print(f"Unchanged files:  {stats['unchanged']}")
@@ -182,6 +194,6 @@ if __name__ == "__main__":
 
     REPO_NAME = "ebikes-lwc"
 
-    REPO_PATH = r"C:\Users\Sneha\ebikes-lwc"
+    REPO_PATH = os.getenv("BLASTTRACE_REPO_PATH", r"C:\Users\Sneha\ebikes-lwc")
 
     index_repository(REPO_PATH, REPO_NAME)

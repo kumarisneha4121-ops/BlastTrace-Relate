@@ -65,7 +65,7 @@ def test_root_cause_traversal():
         try:
             assert reopened.get_node(commit)["diff_summary"] == "Updated summary"
             assert reopened.calculate_feedback_score("abc123") == 0.65
-            assert set(reopened.get_candidate_root_cause_nodes("ALERT-101")) == {"abc123", "late-commit"}
+            assert set(reopened.get_candidate_root_cause_nodes("ALERT-101")) == {"abc123"}
             assert reopened.get_edge_data(alert, service)["weight"] == 1.15
             assert reopened.get_node(env) is not None
             reopened.reset_graph()

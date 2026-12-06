@@ -7,10 +7,11 @@ def enrich_candidates(graph_manager, leaderboard, candidate_details):
         ctx = graph_manager.get_commit_context(c_id)
         details = details_map.get(c_id, {})
         
+        item["pr_id"] = ctx.get("pr_id", "UNKNOWN")
         item["ticket_id"] = ctx.get("ticket_id", "UNKNOWN")
         item["jira_owner"] = ctx.get("jira_owner", "Unassigned")
         item["diff_summary"] = ctx.get("diff_summary", "No summary")
-        item["path"] = details.get("path", ["alert", "service", "deployment", "pr", "commit"])
+        item["path"] = details.get("path", [])
         
         enriched.append(item)
     return enriched

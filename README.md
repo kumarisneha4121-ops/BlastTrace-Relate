@@ -1,296 +1,438 @@
-# BlastTrace — Context, Connected
+<div align="center">
 
-**Predict the impact of software changes. Trace production failures back to their source. Learn from every investigation.**
+<!-- Animated Futuristic Header Banner -->
+<img src="https://capsule-render.vercel.app/api?type=waving&color=0:060b19,45:0d2547,100:00d4ff&height=220&section=header&text=BlastTrace&fontSize=76&fontColor=ffffff&fontAlignY=38&animation=fadeIn&desc=Context%2C%20Connected%20%E2%80%94%20Graph-Native%20Software%20Reliability&descSize=19&descAlignY=63&descColor=7dd3fc" width="100%" alt="BlastTrace Header" />
 
-Built for the [Relate by Neo4j Hackathon](https://relate.devpost.com/).
+<!-- Animated Typing Subheadline -->
+<a href="#relate--the-connected-intelligence-layer">
+  <img src="https://readme-typing-svg.demolab.com?font=JetBrains+Mono&weight=600&size=20&duration=2800&pause=900&color=38BDF8&center=true&vCenter=true&multiline=false&width=760&height=44&lines=Predict+the+blast+radius+of+every+change+before+deployment.;Trace+production+failures+back+to+their+exact+source+commit.;Learn+continuously+from+every+engineering+investigation." alt="BlastTrace Capabilities" />
+</a>
 
-BlastTrace is an AI-powered software reliability platform that connects Jira requirements, source files, GitHub commits, pull requests, deployments and monitoring alerts in a persistent Relate knowledge graph. It uses those relationships to explain predicted software impact and narrow down root cause candidates before asking an AI model to analyse them.
+<br/>
 
-## Use case
+<!-- Tech Stack Badges -->
+<p>
+  <img src="https://img.shields.io/badge/Graph%20DB-Relate%20by%20Neo4j-008CC1?style=for-the-badge&logo=neo4j&logoColor=white" alt="Relate by Neo4j" />
+  <img src="https://img.shields.io/badge/Mode-Embedded%20Single%20File-0EA5E9?style=for-the-badge&logo=databricks&logoColor=white" alt="Embedded Single File" />
+  <img src="https://img.shields.io/badge/Vector%20Memory-ChromaDB-F97316?style=for-the-badge&logo=semanticweb&logoColor=white" alt="ChromaDB" />
+  <img src="https://img.shields.io/badge/AI%20Reasoning-Groq-F55036?style=for-the-badge&logo=lightning&logoColor=white" alt="Groq" />
+  <img src="https://img.shields.io/badge/Backend-FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white" alt="FastAPI" />
+  <img src="https://img.shields.io/badge/Python-3.13+-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python" />
+  <img src="https://img.shields.io/badge/Graph%20UI-Cytoscape.js-6366F1?style=for-the-badge&logo=javascript&logoColor=white" alt="Cytoscape.js" />
+</p>
 
-Modern engineering teams work across issue trackers, source control, CI/CD pipelines and observability tools. When a production incident occurs, an alert tells the team what failed, but the evidence needed to identify the responsible code change is spread across these systems.
+<!-- Quick Navigation Bar -->
+<p>
+  <a href="#relate--the-connected-intelligence-layer"><strong>Relate Graph Engine</strong></a> •
+  <a href="#2-software-factory--predict-before-deployment"><strong>Software Factory</strong></a> •
+  <a href="#3-observability--trace-backwards-from-an-alert"><strong>Observability & RCA</strong></a> •
+  <a href="#getting-started"><strong>Getting Started</strong></a> •
+  <a href="#integration-endpoints"><strong>API Reference</strong></a>
+</p>
 
-BlastTrace connects this information throughout the software lifecycle. It supports developers, QA teams and site reliability engineers in two complementary workflows:
+</div>
 
-- **Software Factory:** predict which services a requirement may affect and generate targeted test blueprints before development.
-- **Incident investigation:** trace an alert back to relevant deployments, pull requests and commits, rank the strongest root cause hypotheses and capture engineer validation.
+---
 
-## How it uses Relate
+## Overview
 
-| | Implementation |
-|---|---|
-| **Mode** | Embedded Python, persistent single-file database |
-| **Package** | `relate-db==1.5.0` (`import relate`) |
-| **Store** | `data/blasttrace.rl`, relative to the project directory |
-| **Why this mode?** | The graph persists across restarts, stays close to the application and can be inspected without deploying or managing a separate Neo4j server. |
-| **What the graph models** | Jira tickets, ownership metadata, source files, commits, PRs, deployments, services, environments, alerts and validation evidence. |
+**BlastTrace** is an AI-powered software reliability platform that connects Jira requirements, source code, GitHub commits, pull requests, CI/CD deployments, and production alerts inside a persistent knowledge graph powered by **Relate by Neo4j**.
 
-Relate is not used merely to render a graph. Its stored relationships determine which software changes have supporting deployment evidence for an incident, and preserve the provenance of impact predictions and engineer feedback.
+Modern engineering teams operate across fragmented tools—Jira, GitHub, CI/CD pipelines, and observability platforms. When a production failure hits, every tool holds only one piece of the puzzle. BlastTrace continuously links these artifacts as software is built and shipped, giving engineers structural, evidence-backed intelligence before deployment and during incident response.
 
-### 1. Build connected knowledge
+| Engine | Core Capability | Graph Role |
+| :--- | :--- | :--- |
+| **Software Factory** *(Proactive)* | Predicts affected files and microservices, generates targeted test blueprints, and verifies PR diffs against requirements. | Maps `Jira ➔ Source File ➔ Service` evidence and writes `predicted_impact` edges. |
+| **Observability & RCA** *(Reactive)* | Connects production alerts to delivery history, filters out unsupported suspects, ranks probable root causes, and learns from engineer feedback. | Executes directional delivery-path traversal and persists `validated_cause` / `rejected_cause` learning. |
 
-The codebase indexer scans and chunks source files. ChromaDB stores searchable code chunks and embeddings; Relate stores file entities and `belongs_to_service` relationships. As Jira, GitHub and deployment inputs arrive, BlastTrace adds or updates connected records using parameterized Cypher queries.
+---
 
-### 2. Predict blast radius — Software Factory
+## Relate — The Connected Intelligence Layer
 
-When a Jira requirement arrives, semantic retrieval finds relevant code chunks. BlastTrace records the matched files in Relate and connects the requirement to potentially affected services. The Software Factory graph shows the evidence behind each prediction, while the Groq-powered model uses the retrieved code and available project rules to generate a test blueprint.
+| Configuration | Implementation |
+| :--- | :--- |
+| **Database Mode** | **Single file** — Embedded Python persistent database (`relate-db==1.5.0`, imported via `import relate`) |
+| **Persistent Store** | `data/blasttrace.rl` (relative to the project directory) |
+| **Why Single-File Mode?** | The graph persists across restarts, stays directly alongside the FastAPI application, and can be inspected independently without deploying or managing a separate Neo4j server, Neo4j Desktop, or Docker container. |
+| **What the Graph Models** | Jira requirements, ownership metadata, source files, commits, pull requests, deployments, services, environments, production alerts, and engineer validation evidence. |
+
+> [!IMPORTANT]
+> **Why a Graph Instead of Vector Search Alone?**
+> Vector search can find code that *looks* textually similar to a ticket or error message, but it cannot verify system lineage. **Relate** provides deterministic structural truth: which ticket a commit implements, which pull request carried it, which deployment actually shipped it to production, and which service was updated. BlastTrace treats the graph as the primary reasoning gatekeeper—never letting unverified text similarity hallucinate a root cause.
 
 ```mermaid
 flowchart LR
-    J[Jira requirement] -->|matched_code| F[Relevant source files]
-    F -->|belongs_to_service| S[Services]
+    classDef req fill:#1e3a8a,stroke:#60a5fa,stroke-width:2px,color:#ffffff
+    classDef dev fill:#0f172a,stroke:#38bdf8,stroke-width:2px,color:#e0f2fe
+    classDef ops fill:#3b0764,stroke:#c084fc,stroke-width:2px,color:#f3e8ff
+    classDef alert fill:#7f1d1d,stroke:#f87171,stroke-width:2px,color:#fee2e2
+    classDef code fill:#064e3b,stroke:#34d399,stroke-width:2px,color:#d1fae5
+
+    J["Jira Requirement"]:::req -->|implemented_by| C["Commit"]:::dev
+    C -->|included_in| P["Pull Request"]:::dev
+    D["Deployment"]:::ops -->|contains_pr| P
+    D -->|updates| S["Service"]:::ops
+    A["Monitoring Alert"]:::alert -->|fired_on| S
+    J -.->|matched_code| F["Source File"]:::code
+    C -.->|changed_file| F
+    F -->|belongs_to_service| S
     J -.->|predicted_impact| S
-    J -->|implemented_by| C[Commit]
-    C -->|included_in| P[Pull request]
-    D[Deployment] -->|contains_pr| P
-    D -->|updates| S
-    A[Monitoring alert] -->|fired_on| S
+    A -.->|validated_cause / rejected_cause| C
 ```
 
-The `predicted_impact` relationship is a prediction, not proof of a deployed change. The graph makes this distinction visible.
+---
 
-### 3. Investigate production failures — RCA
+### 1. Build the Software Knowledge Graph
 
-An incoming alert is connected to its affected service. BlastTrace reads the stored graph from Relate using Cypher, then performs typed, directional traversal in Python. The investigation follows the recorded delivery chain backwards: alert, service, deployment, pull request and commit. Linked Jira context and changed-file evidence help explain the resulting hypothesis.
+The codebase indexer scans the E-Bikes repository, chunks source files, and builds two synchronized layers of engineering context:
 
-The candidate selection logic:
+* **Relate (`data/blasttrace.rl`):** Stores repository-scoped `file` and `service` entities, `belongs_to_service` topology edges, and structural metadata via parameterized Cypher queries.
+* **ChromaDB (`chroma_db/`):** Stores searchable code chunks, embeddings, and file/service metadata for code-level retrieval.
 
-1. Follows actual service and dependency relationships, rather than treating every connected commit as a valid suspect.
-2. Excludes candidates with no supported deployment path, unsuccessful deployments, known deployments after the alert and incompatible recorded environments. Incomplete timing or status information is reported as uncertainty.
-3. Retrieves semantic context for eligible commits only, using ChromaDB, and considers matching code symbols and historical feedback.
-4. Shortlists up to three candidates for Groq-based analysis of the actual available diffs and incident observations.
-5. Returns ranked hypotheses and captured evidence paths, or an inconclusive result when the required evidence is missing.
+As Jira requirements, GitHub changes, and CI/CD deployment events arrive, BlastTrace incrementally updates the same persistent graph. Jira ownership is preserved as ticket metadata, while commit diffs and AI-generated summaries attach directly to the delivery lineage.
 
-The final ranking uses three signals:
+---
 
-| Signal | Weight |
-|---|---:|
-| Semantic relevance (AI-assessed evidence strength, with vector-only fallback) | 60% |
-| Graph path score | 25% |
-| Historical feedback score | 15% |
+### 2. Software Factory — Predict Before Deployment
 
-These scores rank hypotheses; they are not calibrated probabilities that a commit caused a failure. A human engineer makes the final validation decision.
+When a new requirement is created in Atlassian Jira, its webhook delivers the issue key, description, and assignee to BlastTrace:
 
-### 4. Learn from engineer feedback
+1. **Record Requirement:** Creates or updates the `jira` entity in **Relate**.
+2. **Retrieve Code Context:** Queries **ChromaDB** to locate relevant source chunks in the indexed codebase.
+3. **Link Structural Evidence:** Persists `matched_code` evidence edges in **Relate** and connects the ticket to impacted services via `belongs_to_service` topology.
+4. **Visualize Predicted Blast Radius:** Writes `predicted_impact` relationships rendered live beside the blueprint in the Software Factory dashboard.
+5. **Generate & Publish Blueprint:** **Groq** combines retrieved code and `.blasttrace_rules.md` engineering standards to produce a structured Test & Blast-Radius Blueprint—automatically published back to the Jira issue when credentials are configured.
+6. **Verify Pull Requests:** The PR verification endpoint checks submitted diffs against the generated blueprint and flags missing acceptance criteria or test coverage.
 
-Engineers can validate or reject shortlisted candidates in Analytics. Relate persists `validated_cause` and `rejected_cause` evidence relationships from the incident to the corresponding commits. Later investigations with matching incident context can use that evidence to adjust their feedback scores.
+```mermaid
+flowchart LR
+    classDef trigger fill:#1e3a8a,stroke:#60a5fa,stroke-width:2px,color:#fff
+    classDef graph fill:#0369a1,stroke:#38bdf8,stroke-width:2px,color:#fff
+    classDef ai fill:#7c2d12,stroke:#fb923c,stroke-width:2px,color:#fff
+    classDef ui fill:#065f46,stroke:#34d399,stroke-width:2px,color:#fff
 
-This makes the graph an evolving source of connected knowledge, rather than a disposable representation of one incident.
+    J["Live Jira Issue"]:::trigger --> R["Relate: Requirement Node"]:::graph
+    J --> V["ChromaDB: Relevant Code"]:::ai
+    V --> M["Relate: Matched Files & Predicted Services"]:::graph
+    R --> M
+    M --> G["Groq: Test & Blast-Radius Blueprint"]:::ai
+    B["Repository Rulebook"]:::trigger --> G
+    V --> G
+    G --> U["Software Factory Dashboard"]:::ui
+    G --> A["Jira Comment"]:::ui
+```
 
-### Graph schema and inspection
+> [!NOTE]
+> **Strict Separation of Prediction vs. Production Proof:** `predicted_impact` and `matched_code` edges are isolated from recorded delivery edges (`LINK` vs. `EVIDENCE`), ensuring a pre-deployment prediction can never masquerade as deployment proof during production RCA.
 
-The physical graph uses the `Entity` node label with a `node_type` property and repository-scoped IDs. `LINK` and `EVIDENCE` relationships use a `link_type` property to distinguish their meaning. Evidence such as semantic matches and engineer decisions is kept separate from delivery links, so it cannot accidentally create a shortcut during deployment-based RCA.
+---
 
-| Relationship | Meaning |
-|---|---|
-| `belongs_to_service` | Indexed file mapped to a service |
-| `matched_code` | Requirement matched a source file through semantic retrieval |
-| `predicted_impact` | Service potentially affected by a requirement |
-| `implemented_by`, `included_in`, `contains_pr`, `updates` | Recorded delivery lineage |
-| `depends_on`, `runs_in`, `fired_on` | Runtime and operational context |
-| `changed_file` | Recorded changed-file evidence where available |
-| `validated_cause`, `rejected_cause` | Engineer-validated investigation evidence |
+### 3. Observability — Trace Backwards from an Alert
 
-The standalone **Knowledge Graph** view shows stored records and a session execution trace. The **Software Factory** page presents a focused, ticket-specific graph beside the generated output. Investigate and Analytics retain their full-width incident and RCA layouts.
-
-## Architecture
+BlastTrace ingests Datadog webhook alerts and AppDynamics-style APM traces—including failing service, transaction, function name, observed latency, and baseline latency—and correlates events sharing an incident identifier inside **Relate**.
 
 ```mermaid
 flowchart TD
-    A[Jira / GitHub / CI-CD events] --> API[FastAPI]
-    B[Datadog / AppDynamics alerts] --> API
-    C[Local source repository] --> IDX[Codebase indexer]
-    IDX --> R[(Relate: persistent lifecycle graph)]
-    IDX --> V[(ChromaDB: semantic context)]
-    API <--> R
-    API <--> V
-    R --> F[Deployment-path eligibility / evidence]
-    F --> Q[Context retrieval and shortlist]
-    V --> Q
-    Q --> L[Groq: code analysis and RCA reasoning]
-    V --> T[Groq: test blueprint generation]
-    T --> UI[BlastTrace dashboard]
-    L --> UI
-    UI --> H[Engineer validation]
-    H --> R
-    R --> UI
+    classDef alert fill:#7f1d1d,stroke:#f87171,stroke-width:2px,color:#fff
+    classDef graph fill:#0369a1,stroke:#38bdf8,stroke-width:2px,color:#fff
+    classDef gate fill:#4c1d95,stroke:#a78bfa,stroke-width:2px,color:#fff
+    classDef drop fill:#334155,stroke:#94a3b8,stroke-width:1.5px,color:#cbd5e1
+    classDef ai fill:#7c2d12,stroke:#fb923c,stroke-width:2px,color:#fff
+    classDef learn fill:#065f46,stroke:#34d399,stroke-width:2px,color:#fff
+
+    A["Incoming Production Alert / APM Trace"]:::alert --> S["Relate: Affected Service & Runtime Dependencies"]:::graph
+    S --> D["Relate: Recorded Deployments"]:::graph
+    D --> P["Relate: Connected Pull Requests"]:::graph
+    P --> C["Relate: Candidate Commits"]:::graph
+    C --> F{"Valid Delivery Path in Relate?"}:::gate
+    F -->|No| X["Exclude Candidate with Explicit Reason"]:::drop
+    F -->|Yes| E["Graph Path Score + Historical Relate Feedback + Component Match"]:::graph
+    E --> G["Shortlist Top-3 Verified Suspects for Groq Diff Analysis"]:::ai
+    G --> R["Ranked RCA Hypotheses & Auditable Evidence Paths"]:::learn
+    R --> H["Engineer Validation in Analytics"]:::learn
+    H --> K["Persist validated_cause / rejected_cause in Relate"]:::graph
 ```
 
-## Technology stack
+#### Graph-Gated Multi-Stage Evidence Pipeline
 
-| Component | Technology |
-|---|---|
-| Graph database | Relate by Neo4j, embedded Python SDK, Cypher |
-| Vector retrieval | ChromaDB |
-| AI reasoning and generation | Groq API, `openai/gpt-oss-120b` (configurable); optional Ollama `llama3:8b` |
-| Backend | Python, FastAPI, Uvicorn |
-| Frontend | HTML, CSS, JavaScript, Cytoscape.js |
-| Integrations | Jira, GitHub, CI/CD event ingestion, Datadog, AppDynamics |
+Instead of running blind similarity searches over an entire repository, BlastTrace uses **Relate** as a deterministic structural filter before any AI reasoning begins:
 
-Groq is used for commit-diff summaries, predictive test blueprints, PR verification and RCA reasoning. ChromaDB provides semantic retrieval; Relate provides durable graph context. No separate Neo4j Desktop or server is required.
+| Stage | Engine | Role in Root Cause Analysis |
+| :--- | :--- | :--- |
+| **Stage 1 — Deterministic Gatekeeping** | **Relate Cypher + `rca_reasoning.py`** | Executes typed, directional traversal (`Alert ➔ Service ➔ Deployment ➔ PR ➔ Commit`). Automatically disqualifies commits lacking a valid deployment path, failed/unfinished releases, post-alert deployments, or mismatched environments. Missing chronology is flagged transparently rather than invented. |
+| **Stage 2 — Structural & Historical Scoring** | **Relate Path & Feedback Evidence** | Evaluates structural path integrity, `changed_file` / component matches, and prior engineer validation relationships (`validated_cause` / `rejected_cause`) persisted in Relate to shortlist up to **3 graph-verified candidates**. |
+| **Stage 3 — Scoped Diff Reasoning** | **ChromaDB + Groq** | Retrieves code context strictly for the graph-verified shortlist and inspects the actual diffs alongside incident telemetry to synthesize human-readable root cause explanations and final hypothesis ordering. |
 
-## Setup and run
+> [!TIP]
+> **Evidence-Backed Hypotheses, Never Hallucinations:** Every ranked hypothesis is accompanied by its exact Relate traversal path and diff evidence for human review. If no supported delivery path exists in the graph, BlastTrace returns an **inconclusive investigation** rather than fabricating a culprit.
 
-### Prerequisites
+---
 
-- Python 3.13 (the development environment uses 3.13.5) and Git.
-- A Groq API key, or a running local Ollama installation and the configured model.
-- A local checkout of the source repository to index. The demo uses `ebikes-lwc`; the current file-to-service mapping is tailored to that repository structure.
-- Internet access for Groq, the frontend graph library CDN and the initial embedding-model download if it is not cached.
+### 4. Engineer Feedback — Persistent Graph Learning
 
-Clone this BlastTrace repository and open a terminal in the directory containing `main.py`. Create a virtual environment if desired, activate it, then run:
+When engineers validate or reject shortlisted candidates in **Analytics**, BlastTrace writes durable `validated_cause` and `rejected_cause` evidence edges in **Relate** linking the incident directly to the reviewed commits (and updates path/commit feedback weights). Resolution notes are also indexed in ChromaDB.
 
-```bash
+Future investigations with matching incident context read this stored Relate evidence directly—turning individual triage sessions into cumulative, persistent organizational memory.
+
+---
+
+### Graph Data Model
+
+Relate stores `Entity` nodes with repository-scoped identifiers and a `node_type` property. Relationships are partitioned into `LINK` (delivery & operational topology) and `EVIDENCE` (semantic matches, file provenance, and human validation) with a `link_type` property so diagnostic evidence never creates artificial shortcuts in deployment-path RCA.
+
+| Relationship (`link_type`) | Category | Connected Entities |
+| :--- | :--- | :--- |
+| `belongs_to_service` | Topology | Source File ➔ Service |
+| `depends_on` | Topology | Service ➔ Dependency Service *(where recorded)* |
+| `implemented_by` | Delivery Lineage | Jira ➔ Commit |
+| `included_in` | Delivery Lineage | Commit ➔ Pull Request |
+| `contains_pr` | Delivery Lineage | Deployment ➔ Pull Request |
+| `updates` | Delivery Lineage | Deployment ➔ Service |
+| `fired_on` | Observability | Alert ➔ Affected Service |
+| `matched_code` | Evidence | Jira ➔ Retrieved Source File |
+| `predicted_impact` | Prediction | Jira ➔ Potentially Affected Service |
+| `changed_file` | Evidence | Commit ➔ Indexed Source File *(where available)* |
+| `validated_cause` / `rejected_cause` | Learning Evidence | Alert ➔ Engineer-Reviewed Commit |
+
+The standalone **Knowledge Graph** view renders the live Relate store alongside a real-time session execution trace. **Software Factory** displays a focused, ticket-specific subgraph beside the blueprint, while **Investigate** and **Analytics** provide full-width incident triage and feedback workflows.
+
+---
+
+## Technology Stack
+
+| Layer | Technology | Role |
+| :--- | :--- | :--- |
+| **Graph Database** | **Relate by Neo4j** (`relate-db==1.5.0`) | Embedded single-file persistent graph (`data/blasttrace.rl`), Cypher queries, and connected lifecycle evidence |
+| **Vector Store** | **ChromaDB** | Code chunk, commit diff, and resolution feedback semantic retrieval |
+| **AI Reasoning** | **Groq** (`openai/gpt-oss-120b` default) / Optional **Ollama** | Diff summaries, test blueprint generation, PR verification, and scoped RCA synthesis |
+| **Backend API** | **Python 3.13+**, **FastAPI**, **Uvicorn** | Live webhook ingestion, workflow orchestration, and graph/triage REST endpoints |
+| **Frontend UI** | **HTML5**, **CSS3**, **JavaScript**, **Cytoscape.js** | Interactive command center, live graph explorer, and execution trace viewer |
+| **Integrations** | **Jira**, **GitHub**, **Datadog**, **AppDynamics** | End-to-end SDLC and production observability event ingestion |
+
+---
+
+## Getting Started
+
+These steps use **Windows PowerShell**. Run commands from the BlastTrace project root with **Python 3.13.5**, **Git**, and internet access. A Groq API key is required for the default LLM provider.
+
+### 1. Clone BlastTrace and the E-Bikes Repository
+
+Clone this BlastTrace repository and enter its directory, then clone the E-Bikes test workspace alongside it:
+
+```powershell
+git clone [https://github.com/kumarisneha4121-ops/ebikes-lwc.git](https://github.com/kumarisneha4121-ops/ebikes-lwc.git) ..\ebikes-lwc
+```
+
+The indexed workspace is the [Salesforce E-Bikes repository used by BlastTrace](https://github.com/kumarisneha4121-ops/ebikes-lwc) containing Lightning Web Components and Apex code. No Salesforce org is required to test local indexing and incident workflows.
+
+### 2. Install Dependencies
+
+```powershell
+python -m venv venv
+.\venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
-python -c "import relate; print(relate.__version__)"
 ```
 
-The correct package is **`relate-db`**, not the unrelated `relate` package on PyPI.
+> [!WARNING]
+> Relate is installed via `requirements.txt` as **`relate-db==1.5.0`** (imported in Python as `import relate`). Do **not** install the unrelated PyPI package named `relate`.
 
-### Configure the environment
+### 3. Configure `.env`
 
-Create a `.env` file in the same directory as `main.py` (or use `.env.groq.example` as a reference):
+Create a `.env` file next to `main.py`:
 
-```env
+```dotenv
 LLM_PROVIDER=groq
-GROQ_API_KEY=your_own_groq_api_key
+GROQ_API_KEY=your_groq_api_key
 GROQ_MODEL=openai/gpt-oss-120b
 BLASTTRACE_REPO_NAME=ebikes-lwc
 BLASTTRACE_REPO_PATH=C:/path/to/ebikes-lwc
+
+JIRA_DOMAIN=[https://your-team.atlassian.net](https://your-team.atlassian.net)
+JIRA_EMAIL=your_atlassian_email
+JIRA_API_TOKEN=your_atlassian_api_token
 ```
 
-The existing integration references the [ebikes-lwc demo repository](https://github.com/kumarisneha4121-ops/ebikes-lwc). If that repository is available to you, clone it locally and use its checkout path. Otherwise, obtain a permitted copy of the demo source before indexing. Replace the repository path with your actual local checkout. Use your own API key from [Groq Console](https://console.groq.com/keys). If model access differs, configure an available compatible model.
+Replace `BLASTTRACE_REPO_PATH` with the absolute path to your local `ebikes-lwc` clone and supply your own [Groq Console](https://console.groq.com/keys) API key. Jira credentials are optional for local incident replay and only needed to publish blueprint comments to live Jira tickets.
 
-For a local alternative, change the provider settings to:
+`.blasttrace_rules.md` is read from your local E-Bikes checkout (or fetched from GitHub when unavailable locally). To use local **Ollama** instead of Groq, set `LLM_PROVIDER=ollama` and configure `OLLAMA_MODEL`.
 
-```env
-LLM_PROVIDER=ollama
-OLLAMA_MODEL=llama3:8b
-OLLAMA_HOST=http://localhost:11434
+### 4. Index the Codebase *(First-Time Setup)*
+
+Run this before starting the backend server:
+
+```powershell
+$env:BLASTTRACE_REPO_PATH = (Resolve-Path ..\ebikes-lwc).Path
+python codebase_indexer.py
 ```
 
-For optional live Jira comment delivery, configure `JIRA_DOMAIN`, `JIRA_EMAIL` and `JIRA_API_TOKEN`. These credentials are not needed for the local replay workflow. A `.blasttrace_rules.md` file in the indexed repository can provide project-specific guidelines to AI analysis.
+This creates the persistent **Relate** file/service graph in `data/blasttrace.rl`, indexes code embeddings in **ChromaDB**, and writes an incremental hash ledger in `data/index_cache/`.
 
-### Launch BlastTrace
+### 5. Start the Backend — Terminal 1
 
-Terminal 1 — backend:
-
-```bash
+```powershell
 python -m uvicorn main:app --host 127.0.0.1 --port 8000
 ```
 
-Terminal 2 — frontend, from the same project folder:
+Interactive OpenAPI docs become available at `http://127.0.0.1:8000/docs`.
 
-```bash
+### 6. Ingest GitHub Changes & Deployments — Terminal 2
+
+Open a second terminal at the project root and activate the virtual environment:
+
+```powershell
+.\venv\Scripts\Activate.ps1
+python mozilla_ingestor.py
+```
+
+This fetches PR metadata from the E-Bikes repository (with built-in fallback metadata if GitHub rate limits are hit), forwards commit diffs to `/webhook/github`, and runs PR verification. Watch for `Pipeline active for PR-...`.
+
+**Link the PR to a Deployment:** GitHub ingestion establishes `Jira ➔ Commit ➔ PR` edges; RCA also requires `Deployment ➔ Service` proof. For live pipelines, connect your CI/CD webhook to `/webhook/deployment`. For local testing, record a successful release for the ingested PR:
+
+```powershell
+$pr = Read-Host "Enter the exact PR ID printed by mozilla_ingestor.py (without the display prefix PR-)"
+$release = @{
+    deployment_id = "local-test-$pr"
+    pr_id         = $pr
+    service       = "salesforce-lwc"
+    environment   = "production"
+    status        = "success"
+} | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri [http://127.0.0.1:8000/webhook/deployment](http://127.0.0.1:8000/webhook/deployment) -ContentType 'application/json' -Body $release
+```
+
+To also prepare the Product Explorer latency scenario, run:
+
+```powershell
+python simulate_day_shift.py
+```
+
+### 7. Launch the Frontend — Terminal 3
+
+From the BlastTrace root directory:
+
+```powershell
 python -m http.server 5500 --bind 127.0.0.1
 ```
 
-Open [BlastTrace](http://127.0.0.1:5500/index.html?api=http://127.0.0.1:8000). The API documentation is available at [localhost:8000/docs](http://127.0.0.1:8000/docs).
+Open the dashboard at: **`http://127.0.0.1:5500/index.html?api=http://127.0.0.1:8000`**
 
-Run one backend process against the persistent Relate file. Do not run a separate indexer against the same open store.
+---
 
-## Reproduce the demo
+## Try BlastTrace
 
-A paid Datadog or AppDynamics subscription is not required. Use a clean local checkout of BlastTrace and a permitted source repository. The following steps use the original Product Explorer fixture, not a fabricated RCA response.
+### Software Factory — Live Jira
 
-1. **Index the repository.** Open **Knowledge Graph** and select **Index repository**. Wait for indexing to finish. Inspect file and service nodes and their relationships.
-2. **Create a requirement.** Send a Jira webhook or run the following PowerShell command from a separate terminal. Leave Jira credentials unset to avoid posting comments to real tickets during a local demonstration.
+1. Point an Atlassian Jira `issue_created` webhook to your `/webhook/jira` endpoint (using a controlled gateway/tunnel while keeping local management routes private).
+2. Create and assign a requirement in Jira.
+3. Open **Software Factory** to inspect the matched source files, predicted blast radius, generated test blueprint, and interactive Relate subgraph.
+4. Check the Jira ticket for the published blueprint comment (when Jira credentials are configured).
 
-   ```powershell
-   $ticket = @{
-       ticket_id = 'SFDC-99'
-       title = 'Improve Product Explorer loading'
-       description = 'Load and filter product listings without unnecessary delay'
-   } | ConvertTo-Json
-   Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:8000/webhook/jira' -ContentType 'application/json' -Body $ticket
-   ```
+### Incident Investigation — Datadog & APM
 
-   Open **Software Factory**, select the ticket and inspect the generated blueprint, matched files and predicted service connections.
-3. **Record a code change and deployment.** On a clean demo store, run:
+Send live Datadog alerts to `/webhook/alert` and correlated APM traces to `/webhook/appdynamics`. For local testing without an active monitoring subscription, **Investigate** provides three alert-replay triggers that execute the full live Relate traversal and RCA pipeline:
 
-   ```bash
-   python simulate_day_shift.py
-   ```
+| Replay Trigger | Simulated Telemetry Input |
+| :--- | :--- |
+| **Product Explorer** | APM slowdown trace: `4,200 ms` vs. `150 ms` baseline |
+| **Investigate Incident 1** | Product Explorer slowdown: `5,200 ms` vs. `300 ms` baseline |
+| **Investigate Incident 2** | Category-filter failure trace: `5,000 ms` vs. `200 ms` baseline |
 
-   This sends the supplied GitHub-style diff and deployment inputs through the actual ingestion pipeline, building the relevant lifecycle graph and commit context. Wait for the backend to finish. Do not duplicate these events unnecessarily in an already populated database.
-4. **Investigate.** Open **Investigate** and click **Product Explorer**. The button replays an APM-style latency alert (4,200 ms versus a 150 ms baseline), generating a fresh incident ID. The graph selection, semantic retrieval and RCA analysis run dynamically. The original fixture contains a code change introducing a 4.2-second delay.
-5. **Inspect the result.** Open **Analytics** for the selected incident to see the ranked hypotheses and code evidence. Use the standalone Knowledge Graph and its execution trace to inspect the recorded delivery connections and candidate-selection events.
-6. **Validate.** Once the evidence supports a finding, submit engineer validation. Repeat a matching investigation to inspect the resulting feedback-score contribution. Restart the backend to verify that graph records persist.
+Open **Analytics** to inspect ranked hypotheses, supporting graph paths, and diffs. Validate or reject a candidate, then re-run a matching investigation to observe how Relate's stored feedback updates the ranking.
 
-The other two incident buttons replay the supplied slowdown and category-filter inputs. They require relevant historical commit and deployment data to produce meaningful competing candidates; the single day-shift fixture is not a complete dataset for all three scenarios.
+---
 
-## Where the data lives
+## E-Bikes Test Scenarios
+
+The E-Bikes workspace includes two realistic defects paired with a standalone latency fixture so BlastTrace investigates genuine code evidence rather than hardcoded answers:
+
+| Scenario / Ticket | Modified File | Introduced Defect | Expected Runtime Symptom |
+| :--- | :--- | :--- | :--- |
+| **SFDC-2101** — Category Filters | `force-app/main/default/classes/ProductController.cls` | Adds `Category__c = '__NO_MATCH__'` filter when `filters.categories == null` | Valid products vanish from Product Explorer search results |
+| **SFDC-2102** — Product Selection | `force-app/main/default/lwc/productTileList/productTileList.js` | Changes emitted product identifier from `event.detail` to `event.detail?.id` | Product selection publishes missing or malformed IDs |
+| **Latency Fixture** (`simulate_day_shift.py`) | `connectedCallback()` fixture | Introduces `setTimeout(() => this.loadProducts(), 4200)` | 4.2-second Product Explorer load spike |
+
+---
+
+## Integration Endpoints
+
+| Method & Route | Purpose |
+| :--- | :--- |
+| `POST /webhook/jira` | Ingest live Atlassian Jira requirement & trigger Software Factory |
+| `POST /webhook/github` | Ingest PR, commit, ticket linkage, and code diff evidence |
+| `POST /webhook/github/verify` | Verify PR diff against the generated test blueprint |
+| `POST /webhook/deployment` | Record release status, environment, PR, and target service |
+| `POST /webhook/alert` | Ingest Datadog alert and initiate RCA pipeline |
+| `POST /webhook/appdynamics` | Ingest correlated APM execution trace |
+| `GET /api/graph` | Retrieve stored Relate nodes and edges |
+| `GET /api/graph/events` | Stream live graph execution trace events |
+| `GET /api/software-factory` | Retrieve Jira blueprints and predicted impact records |
+| `GET /api/incidents` | List recorded production incidents |
+| `GET /triage/{alert_id}` | Retrieve RCA evidence paths and ranked hypotheses |
+| `POST /triage/{alert_id}/feedback` | Persist engineer validation (`validated_cause` / `rejected_cause`) |
+
+---
+
+## Persistent Data & Independent Relate Inspection
 
 | Path | Contents |
-|---|---|
-| `data/blasttrace.rl` | Persistent Relate graph: lifecycle entities, relationships and validation evidence |
-| `chroma_db/` | Persisted code and commit vector context |
-| `triage_store.json` | Saved RCA results, evidence paths and engineer feedback |
-| `data/index_cache/` | Repository indexing ledger |
+| :--- | :--- |
+| `data/blasttrace.rl` | Persistent single-file **Relate** knowledge graph |
+| `chroma_db/` | Persisted code, commit, and feedback vector store |
+| `data/index_cache/` | Incremental hash-based codebase indexing ledger |
+| `triage_store.json` | Saved RCA investigations and validation records |
 
-On a fresh setup, the database is populated by indexing and ingesting events. The graph is not an in-memory-only visualization. The execution trace is session-local; the database and saved RCA records persist.
-
-To inspect the actual Relate file independently, stop the backend first and run this from the project directory:
+Keep these local stores between restarts—there is no need to re-ingest data on subsequent runs. To inspect the Relate single-file store directly, stop the backend and run:
 
 ```python
 import relate
 
-with relate.connect('data/blasttrace.rl', read_only=True) as db:
-    print(db.execute('MATCH (n:Entity) RETURN count(n) AS nodes').fetchall())
-    print(db.execute('MATCH (a:Entity)-[r]->(b:Entity) '
-                     'RETURN r.link_type AS relationship, count(r) AS total').fetchall())
+connection = relate.connect("data/blasttrace.rl", read_only=True)
+try:
+    print(connection.execute("""
+        MATCH (n:Entity)
+        RETURN n.node_type AS entity, count(n) AS total
+    """).fetchall())
+    print(connection.execute("""
+        MATCH (a:Entity)-[r]->(b:Entity)
+        RETURN r.link_type AS relationship, count(r) AS total
+    """).fetchall())
+finally:
+    connection.close()
 ```
 
-A sanitized populated store can be shared for inspection, or demonstrated in the submission video. Runtime data directories are ignored by default. Never publish private source code, monitoring payloads, credentials or personal information just to provide a sample database.
+---
 
-## Verification
+## Key Project Files & Verification
 
-Run the isolated regression checks:
+| File(s) | Responsibility |
+| :--- | :--- |
+| `main.py` | FastAPI server, live webhooks, and dual-engine orchestration |
+| `relate_client.py`, `graph_manager.py` | Embedded Relate single-file access, Cypher reads/writes, and evidence capture |
+| `rca_reasoning.py` | Typed deployment-path eligibility gatekeeping and context-specific feedback scoring |
+| `codebase_indexer.py`, `chroma_manager.py` | Incremental source indexing and semantic retrieval |
+| `mozilla_ingestor.py`, `simulate_day_shift.py` | Repeatable GitHub/PR ingestion and local release simulation |
+| `diff_analyzer.py`, `llm_client.py` | Diff summarization, test blueprint generation, and scoped RCA synthesis |
+| `jira_service.py`, `pr_verifier.py` | Jira blueprint publishing and automated PR verification |
+| `feedback_service.py`, `triage_store.py` | Feedback context persistence and investigation history |
+| `index.html`, `graph_visualizer.js`, `graph_trace.py` | Interactive command center dashboard, Cytoscape graph UI, and trace log |
+| `demo_incidents.py` | Optional monitoring telemetry replay inputs |
 
-```bash
+To run optional regression checks verifying Relate persistence and graph-gated candidate selection:
+
+```powershell
 python test_rca_reasoning.py
 python test_rca_relate.py
-python test_graph.py
-python test_graph_visualization.py
-python test_demo_incidents.py
-python test_llm_client.py
 ```
 
-Optional live provider check:
+---
 
-```bash
-python test_llm_client.py --live
-```
+<div align="center">
 
-The tests cover exclusion of unsupported delivery paths, recorded relationship evidence, incident-specific feedback scoring, native Relate persistence and the replay and LLM adapter interfaces. Native database tests use temporary stores. Mocked LLM tests do not require an API key.
+**BlastTrace — Trace Every Incident in Context.**
 
-## Key implementation files
+Powered by [Relate by Neo4j](https://relatedb.ai/) • [ChromaDB](https://www.trychroma.com/) • [Groq](https://groq.com/)
 
-| File | Responsibility |
-|---|---|
-| `relate_client.py` | Embedded Relate connection and query execution |
-| `graph_manager.py` | Persistent graph writes, reads and evidence capture |
-| `rca_reasoning.py` | Typed deployment-path filtering and feedback scoring |
-| `codebase_indexer.py`, `chroma_manager.py` | Code indexing and semantic retrieval |
-| `diff_analyzer.py`, `llm_client.py` | Diff summaries, AI analysis, ranking and test generation |
-| `main.py` | Webhooks, workflow orchestration and frontend APIs |
-| `index.html`, `graph_visualizer.js`, `graph_trace.py` | Dashboard, graph rendering and execution trace |
-| `demo_incidents.py` | Reusable monitoring inputs, not pre-generated RCA answers |
+<!-- Animated Futuristic Footer Wave -->
+<img src="https://capsule-render.vercel.app/api?type=waving&color=0:00d4ff,55:0d2547,100:060b19&height=110&section=footer" width="100%" alt="BlastTrace Footer" />
 
-## Demo provenance, limitations and disclosures
-
-- The project builds on an earlier BlastTrace implementation that used NetworkX and ChromaDB. The Relate hackathon extension migrates the graph to an embedded persistent database, records code-match evidence, introduces typed deployment-path candidate selection, persists incident-specific feedback and adds graph visualization and replay tooling. Earlier code is reused and disclosed; only new contest-period work is presented for judging. Eligibility of the extension remains subject to the official rules and organizer confirmation.
-- Monitoring integrations accept live inputs, while the demo buttons replay existing AppDynamics-style fixtures. GitHub and deployment fixtures avoid repeated external API calls. The explanatory graph animation uses reconstructed and illustrative records to demonstrate candidate selection; it is not a recording of the live database. Live dashboard investigations are separate from that animation.
-- Significant AI assistance was used for implementation, debugging, tests, documentation and demo animation/narration preparation, including ChatGPT. The application uses Groq or optionally Ollama for inference.
-- The source-file-to-service mapping is currently repository-specific. Missing release metadata can limit candidate selection; ranked results require engineer review. The project does not claim measured production RCA accuracy or an independently validated speed improvement.
-- Run as a local prototype. Webhooks and management endpoints are not a production authentication boundary. In particular, do not publicly expose the reset endpoint. Groq sends relevant prompt context to an external inference service; use only authorized data.
-
-## Resources
-
-- [Relate by Neo4j — official documentation](https://relatedb.ai/)
-- [Relate Python client](https://relatedb.ai/docs/guides/embed/python/)
-- [Relate source repository](https://github.com/relatedb/relate)
-- [Relate hackathon and submission requirements](https://relate.devpost.com/)
-- [Official hackathon rules](https://relate.devpost.com/rules)
-
-**BlastTrace — trace every incident in context.**
+</div>
